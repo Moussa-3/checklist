@@ -45,8 +45,16 @@ section{border:1px solid var(--line);border-top:3px solid var(--c);border-radius
 h2{font-size:1.55rem;font-weight:800;border-bottom:1px solid var(--line);padding-bottom:8px}
 h3{font-weight:700;color:var(--c);letter-spacing:.04em}
 button{background:#141416;border-color:#ffffff2e;color:#fff}
+li{display:flex;align-items:center;gap:4px}li label{flex:1}
+button.star{border:0;background:none;color:var(--mute);font-size:1.1rem;padding:4px;margin:0}button.star.on{color:#fbbf24}
+nav{display:flex;gap:8px;overflow-x:auto;margin-top:14px;padding-bottom:4px}
+button.tab{flex:1 0 76px;margin:0;display:flex;flex-direction:column;align-items:center;gap:4px;border-radius:14px;padding:9px 6px}
+button.tab.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 16%,#000)}
+.ring{width:44px;height:44px;border-radius:50%;display:grid;place-content:center;font-size:.7rem;background:radial-gradient(#0c0c0e 58%,transparent 60%),conic-gradient(var(--c) var(--v,0%),#ffffff1f 0)}
+h3[role=button]{cursor:pointer;padding:6px 0}h3[data-a]::before{content:attr(data-a) " "}
+ul[hidden]{display:none}
 </style></head><body><main>
-<header><h1>Study checklist</h1><div id="t"></div><progress id="p" aria-label="Overall progress"></progress><button id="edit" type="button">Edit</button> <button id="login" type="button">Sign in with Google</button> <span id="sync" role="status"></span></header>
+<header><h1>Study checklist</h1><div id="t"></div><progress id="p" aria-label="Overall progress"></progress><button id="edit" type="button">Edit</button> <button id="undo" type="button" hidden>↩ Undo</button> <button id="arch" type="button">Archive</button> <button id="login" type="button">Sign in with Google</button> <span id="sync" role="status"></span></header>
 <div id="list"></div></main><div id="toast" role="status"></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -87,31 +95,64 @@ i.onkeydown=e=>{if(e.key==='Enter')go()};at.replaceWith(i,button('Save',go));i.f
 const rename=(o,k)=>button('Rename',x=>ask(x,o[k],v=>o[k]=v));
 const del=(arr,i)=>button('Delete',x=>{if(x.textContent!=='Sure?'){x.textContent='Sure?';return}arr.splice(i,1);save();render()});
 const colors=['#60a5fa','#f472b6','#22d3ee','#fbbf24','#c084fc','#34d399'];
+let archive=false,tab=0;const hist=[];
+const closed=new Set(load(KEY+'-closed')||[]);
+function tabs(){
+const old=list.dataset.scroll||0,nav=node('nav');
+state.forEach((s,i)=>{const x=button('',()=>{tab=i;render()}),ring=node('span','','ring');x.className='tab'+(i===tab?' on':'');x.style.setProperty('--c',colors[i%colors.length]);x.append(ring,node('span',s.s));nav.append(x)});
+nav.onscroll=()=>list.dataset.scroll=nav.scrollLeft;list.append(nav);nav.scrollLeft=old}
+const isFull=g=>g.items.length>0&&g.items.every(i=>done[i[1]]);
+const shown=g=>editing||(archive?isFull(g):!isFull(g));
+const star=it=>{const x=button(it[2]?'★':'☆',()=>{it[2]=it[2]?0:1;save();render()});x.className='star'+(it[2]?' on':'');x.setAttribute('aria-label','Priority');return x};
+function priority(){
+const items=state.flatMap(s=>s.groups.flatMap(g=>g.items.filter(i=>i[2]&&!done[i[1]]).map(i=>[i,s.s+', '+g.n])));
+if(!items.length)return;
+const box=node('section','','pri'),ul=node('ul');box.style.setProperty('--c','#fbbf24');box.append(node('h2','★ Priority'));
+for(const [it,where] of items){const li=node('li'),lab=node('label'),c=node('input');c.type='checkbox';c.dataset.k=it[1];lab.append(c,node('span',where+': '+it[0]));li.append(lab,star(it));ul.append(li)}
+box.append(ul);list.append(box)}
 function render(){
 list.textContent='';
+if(!editing&&!archive)priority();
+tab=Math.max(0,Math.min(tab,state.length-1));tabs();
 state.forEach((sec,si)=>{
-const box=node('section'),h2=node('h2',sec.s);box.style.setProperty('--c',colors[si%colors.length]);h2.append(node('small'));box.append(h2);
+if(si!==tab)return;
+if(!editing&&!sec.groups.some(shown))return;
+const box=node('section'),h2=node('h2',sec.s);box.dataset.i=si;box.style.setProperty('--c',colors[si%colors.length]);h2.append(node('small'));box.append(h2);
 if(editing)box.append(rename(sec,'s'),del(state,si),button('+ Lesson',x=>ask(x,'',v=>sec.groups.push({n:v,items:[]}))));
 sec.groups.forEach((g,gi)=>{
-const wrap=node('div','',g.sub?'group sub':'group');wrap.append(node('h3',g.n));
+if(!shown(g))return;
+const wrap=node('div','',g.sub?'group sub':'group');const key=sec.s+'|'+g.n,shut=!editing&&closed.has(key),h3=node('h3',g.n);
+h3.tabIndex=0;h3.setAttribute('role','button');h3.setAttribute('aria-expanded',!shut);h3.dataset.a=shut?'▸':'▾';
+h3.onclick=()=>{if(editing)return;closed.has(key)?closed.delete(key):closed.add(key);put(KEY+'-closed',[...closed]);render()};
+h3.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();h3.click()}};
+wrap.append(h3);
 if(editing)wrap.append(rename(g,'n'),del(sec.groups,gi),button('+ Task',x=>ask(x,'',v=>g.items.push([v,'k'+Date.now()+'-'+uid++]))));
 const ul=node('ul');if(g.c&&!editing)ul.style.setProperty('--w','90px');
 g.items.forEach((it,ii)=>{const li=node('li'),lab=node('label'),c=node('input');c.type='checkbox';c.dataset.k=it[1];c.checked=!!done[it[1]];
-lab.append(c,node('span',it[0]));li.append(lab);if(editing)li.append(rename(it,0),del(g.items,ii));ul.append(li)});
-wrap.append(ul);box.append(wrap)});
+lab.append(c,node('span',it[0]));li.append(lab,star(it));if(editing)li.append(rename(it,0),del(g.items,ii));ul.append(li)});
+ul.hidden=shut;wrap.append(ul);box.append(wrap)});
 list.append(box)});
-if(editing)list.append(button('+ Subject',x=>ask(x,'',v=>state.push({s:v,groups:[]}))));
+if(editing)list.append(button('+ Subject',x=>ask(x,'',v=>{state.push({s:v,groups:[]});tab=state.length-1})));
+if(!editing&&!list.querySelector('section[data-i]'))list.append(node('p',archive?'Nothing in the archive for this subject.':'All done here 🎉'));
 count()}
 const full=w=>{const a=w.querySelectorAll('input[type=checkbox]');return a.length>0&&[...a].every(c=>c.checked)};
 function count(){
-for(const s of list.querySelectorAll('section'))s.querySelector('small').textContent=s.querySelectorAll('input:checked').length+' / '+s.querySelectorAll('input[type=checkbox]').length;
+const stat=s=>{const i=s.groups.flatMap(g=>g.items);return [i.filter(x=>done[x[1]]).length,i.length]};
+for(const s of list.querySelectorAll('section[data-i]'))s.querySelector('small').textContent=stat(state[s.dataset.i]).join(' / ');
 for(const w of list.querySelectorAll('.group'))w.querySelector('h3').classList.toggle('full',full(w));
-const a=list.querySelectorAll('input[type=checkbox]').length,c=list.querySelectorAll('input:checked').length;
+list.querySelectorAll('.ring').forEach((r,i)=>{const [d,n]=stat(state[i]),v=n?Math.round(d/n*100):0;r.style.setProperty('--v',v+'%');r.textContent=v+'%'});
+let c=0,a=0;for(const s of state){const x=stat(s);c+=x[0];a+=x[1]}
 p.max=a||1;p.value=c;t.textContent=(a-c)+' tasks left of '+a}
 let turn=0;
 function cheer(){toast.textContent=['Well done Moussa 🎉','Keep the Rhythm 🔥'][turn++%2];toast.classList.add('show');clearTimeout(timer);timer=setTimeout(()=>toast.classList.remove('show'),2500)}
 const pending={};
-list.addEventListener('change',e=>{const c=e.target;if(c.type!=='checkbox')return;done[c.dataset.k]=c.checked;if(!ready)pending[c.dataset.k]=c.checked;put(KEY,done);count();if(c.checked&&full(c.closest('.group')))cheer();write('ticks',done)});
+const redraw=()=>{if(!list.querySelector('input[type=text]'))render()};
+function setTick(k,v){done[k]=v;if(!ready)pending[k]=v;put(KEY,done);write('ticks',done);undo.hidden=!hist.length}
+list.addEventListener('change',e=>{const c=e.target;if(c.type!=='checkbox')return;const k=c.dataset.k;hist.push([k,done[k]||false]);setTick(k,c.checked?Date.now():false);count();
+const g=state.flatMap(s=>s.groups).find(g=>g.items.some(i=>i[1]===k));
+if(c.checked&&g&&isFull(g)){cheer();setTimeout(redraw,1500)}else redraw()});
+undo.onclick=()=>{const last=hist.pop();if(!last)return;setTick(...last);redraw()};
+arch.onclick=()=>{archive=!archive;arch.textContent=archive?'Back to tasks':'Archive';redraw()};
 edit.onclick=()=>{editing=!editing;edit.textContent=editing?'Done':'Edit';render()};
 render();
 function listen(){
