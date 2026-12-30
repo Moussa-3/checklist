@@ -82,7 +82,9 @@ const search=data.find(d=>d[0]==='Search'),phy=st.find(x=>x.s==='Physics');
 if(search&&phy)phy.groups.push(...make('Search',search[1],'','Search'));
 for(const x of extra)st.push({s:x.s,groups:make(x.s,x.g,x.id)});
 return st}
-let state=load(STATE)||fresh(load(ADDED)||[]);
+let state=load(STATE)||[],who='';
+const OWNER=KEY+'-owner';
+const wipe=()=>{for(const k of [KEY,STATE,ADDED,DIRTY,KEY+'-linked',KEY+'-closed',OWNER])try{localStorage.removeItem(k)}catch(e){}};
 function mark(){if(load(LINKED)){dirty=true;put(DIRTY,true)}}
 function write(name,value){mark();if(!ready)return;const n=++sent;sync.textContent='Saving…';
 col.doc(name).set({j:JSON.stringify(value)}).then(()=>{if(n===sent){dirty=false;put(DIRTY,false);sync.textContent='Synced'}},e=>sync.textContent='Not synced ('+e.code+')')}
@@ -134,7 +136,7 @@ lab.append(c,node('span',it[0]));li.append(lab,star(it));if(editing)li.append(re
 ul.hidden=shut;wrap.append(ul);box.append(wrap)});
 list.append(box)});
 if(editing)list.append(button('+ Subject',x=>ask(x,'',v=>{state.push({s:v,groups:[]});tab=state.length-1})));
-if(!editing&&!list.querySelector('section[data-i]'))list.append(node('p',archive?'Nothing in the archive for this subject.':'All done here 🎉'));
+if(!editing&&!list.querySelector('section[data-i]'))list.append(node('p',!state.length?'Sign in, then tap Edit and + Subject to build your list.':archive?'Nothing in the archive for this subject.':'All done here 🎉'));
 count()}
 const full=w=>{const a=w.querySelectorAll('input[type=checkbox]');return a.length>0&&[...a].every(c=>c.checked)};
 function count(){
@@ -146,7 +148,7 @@ let c=0,a=0;for(const s of state){const x=stat(s);c+=x[0];a+=x[1]}
 const er=list.querySelector('.ring.all');if(er){const v=a?Math.round(c/a*100):0;er.style.setProperty('--v',v+'%');er.textContent=v+'%'}
 p.max=a||1;p.value=c;t.textContent=(a-c)+' tasks left of '+a}
 let turn=0;
-function cheer(){toast.textContent=['Well done Moussa 🎉','Keep the Rhythm 🔥'][turn++%2];toast.classList.add('show');clearTimeout(timer);timer=setTimeout(()=>toast.classList.remove('show'),2500)}
+function cheer(){toast.textContent=['Well done '+who+' 🎉','Keep the Rhythm 🔥'][turn++%2];toast.classList.add('show');clearTimeout(timer);timer=setTimeout(()=>toast.classList.remove('show'),2500)}
 const pending={};
 const redraw=()=>{if(!list.querySelector('input[type=text]'))render()};
 function setTick(k,v){done[k]=v;if(!ready)pending[k]=v;put(KEY,done);write('ticks',done);undo.hidden=!hist.length}
@@ -165,7 +167,7 @@ const first=!ready;ready=true;put(LINKED,true);
 if(first&&dirty){write('ticks',done);write('state',state);return}
 if(docs.ticks)done={...JSON.parse(docs.ticks.j),...(first?pending:{})};
 put(KEY,done);
-if(docs.state){state=JSON.parse(docs.state.j);put(STATE,state)}else if(first)save();
+if(docs.state){state=JSON.parse(docs.state.j);put(STATE,state)}else if(first){if(docs.ticks&&!state.length)state=fresh([]);save()}
 if(first&&(!docs.ticks||Object.keys(pending).length))write('ticks',done);
 if(!list.querySelector('input[type=text]'))render();
 if(!dirty)sync.textContent='Synced'},e=>sync.textContent='Not synced ('+e.code+')')}
@@ -173,11 +175,12 @@ if(!window.firebase){sync.textContent='Offline: saved on this device';login.hidd
 firebase.initializeApp({apiKey:"AIzaSyBiVMnsQ6zSnzjzcg_EYNxhNyEe9oJSABc",authDomain:"checklist-3386d.firebaseapp.com",projectId:"checklist-3386d",storageBucket:"checklist-3386d.firebasestorage.app",messagingSenderId:"259633378223",appId:"1:259633378223:web:3ccf068485c9173916355a"});
 const auth=firebase.auth();
 auth.onAuthStateChanged(u=>{
+if(u){const o=load(OWNER);if(o&&o!==u.uid){wipe();location.reload();return}put(OWNER,u.uid);who=(u.displayName||'').split(' ')[0]}
 if(stop)stop();stop=null;ready=false;
 login.textContent=u?'Sign out':'Sign in with Google';
 if(!u){sync.textContent='Sign in to sync';return}
 sync.textContent='Connecting…';col=firebase.firestore().collection('users/'+u.uid+'/data');stop=listen()});
-login.onclick=()=>auth.currentUser?auth.signOut():auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>sync.textContent='Sign-in failed ('+e.code+')');
+login.onclick=()=>auth.currentUser?(dirty?sync.textContent='Wait for Synced, then sign out':auth.signOut().then(()=>{wipe();location.reload()})):auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>sync.textContent='Sign-in failed ('+e.code+')');
 }
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script></body></html>
