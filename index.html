@@ -99,6 +99,7 @@ let archive=false,tab=0;const hist=[];
 const closed=new Set(load(KEY+'-closed')||[]);
 function tabs(){
 const old=list.dataset.scroll||0,nav=node('nav');
+const every=button('',()=>{tab=-1;render()}),er=node('span','','ring all');every.className='tab'+(tab<0?' on':'');every.style.setProperty('--c','#f5e6b3');every.append(er,node('span','All'));nav.append(every);
 state.forEach((s,i)=>{const x=button('',()=>{tab=i;render()}),ring=node('span','','ring');x.className='tab'+(i===tab?' on':'');x.style.setProperty('--c',colors[i%colors.length]);x.append(ring,node('span',s.s));nav.append(x)});
 nav.onscroll=()=>list.dataset.scroll=nav.scrollLeft;list.append(nav);nav.scrollLeft=old}
 const isFull=g=>g.items.length>0&&g.items.every(i=>done[i[1]]);
@@ -113,9 +114,9 @@ box.append(ul);list.append(box)}
 function render(){
 list.textContent='';
 if(!editing&&!archive)priority();
-tab=Math.max(0,Math.min(tab,state.length-1));tabs();
+tab=Math.max(-1,Math.min(tab,state.length-1));tabs();
 state.forEach((sec,si)=>{
-if(si!==tab)return;
+if(tab>=0&&si!==tab)return;
 if(!editing&&!sec.groups.some(shown))return;
 const box=node('section'),h2=node('h2',sec.s);box.dataset.i=si;box.style.setProperty('--c',colors[si%colors.length]);h2.append(node('small'));box.append(h2);
 if(editing)box.append(rename(sec,'s'),del(state,si),button('+ Lesson',x=>ask(x,'',v=>sec.groups.push({n:v,items:[]}))));
@@ -140,8 +141,9 @@ function count(){
 const stat=s=>{const i=s.groups.flatMap(g=>g.items);return [i.filter(x=>done[x[1]]).length,i.length]};
 for(const s of list.querySelectorAll('section[data-i]'))s.querySelector('small').textContent=stat(state[s.dataset.i]).join(' / ');
 for(const w of list.querySelectorAll('.group'))w.querySelector('h3').classList.toggle('full',full(w));
-list.querySelectorAll('.ring').forEach((r,i)=>{const [d,n]=stat(state[i]),v=n?Math.round(d/n*100):0;r.style.setProperty('--v',v+'%');r.textContent=v+'%'});
+list.querySelectorAll('.ring:not(.all)').forEach((r,i)=>{const [d,n]=stat(state[i]),v=n?Math.round(d/n*100):0;r.style.setProperty('--v',v+'%');r.textContent=v+'%'});
 let c=0,a=0;for(const s of state){const x=stat(s);c+=x[0];a+=x[1]}
+const er=list.querySelector('.ring.all');if(er){const v=a?Math.round(c/a*100):0;er.style.setProperty('--v',v+'%');er.textContent=v+'%'}
 p.max=a||1;p.value=c;t.textContent=(a-c)+' tasks left of '+a}
 let turn=0;
 function cheer(){toast.textContent=['Well done Moussa 🎉','Keep the Rhythm 🔥'][turn++%2];toast.classList.add('show');clearTimeout(timer);timer=setTimeout(()=>toast.classList.remove('show'),2500)}
