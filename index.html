@@ -171,6 +171,11 @@ if(docs.state){state=JSON.parse(docs.state.j);put(STATE,state)}else if(first){if
 if(first&&(!docs.ticks||Object.keys(pending).length))write('ticks',done);
 if(!list.querySelector('input[type=text]'))render();
 if(!dirty)sync.textContent='Synced'},e=>sync.textContent='Not synced ('+e.code+')')}
+let lastK='';
+document.addEventListener('click',e=>{const li=e.target.closest('li'),c=li&&li.querySelector('input[type=checkbox]');if(c)lastK=c.dataset.k},true);
+const draw=render;
+render=()=>{const find=()=>[...list.querySelectorAll('section[data-i] input')].find(c=>c.dataset.k===lastK),y=scrollY,a=find(),top=a&&a.getBoundingClientRect().top;
+list.style.minHeight=list.offsetHeight+'px';draw();const b=find();scrollTo(0,y);if(a&&b)scrollBy(0,b.getBoundingClientRect().top-top);list.style.minHeight=''};
 if(!window.firebase){sync.textContent='Offline: saved on this device';login.hidden=true}else{
 firebase.initializeApp({apiKey:"AIzaSyBiVMnsQ6zSnzjzcg_EYNxhNyEe9oJSABc",authDomain:"checklist-3386d.firebaseapp.com",projectId:"checklist-3386d",storageBucket:"checklist-3386d.firebasestorage.app",messagingSenderId:"259633378223",appId:"1:259633378223:web:3ccf068485c9173916355a"});
 const auth=firebase.auth();
